@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Nom de l'intervenant</title>
+<!-- Source Navigateur d'OBS (1920 × 1080). Le nom s'affiche quand le panneau « Intervenant » le demande.
+     Mot de passe du WebSocket : enregistré par le panneau, ou dans l'adresse : intervenant.html?mdp=... -->
+<style>
+  html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: transparent; }
+  #carte {
+    position: absolute; left: 90px; bottom: 70px; max-width: 1100px;
+    padding: 22px 48px 24px 52px; border-radius: 10px;
+    background: linear-gradient(90deg, rgba(11,21,48,.94), rgba(11,21,48,.82) 75%, rgba(11,21,48,.7));
+    box-shadow: 0 10px 40px rgba(0,0,0,.35); color: #fff; font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    clip-path: inset(0 100% 0 0 round 10px); transition: clip-path .7s cubic-bezier(.6,0,.2,1);
+  }
+  #carte::before { content: ""; position: absolute; left: 0; top: 16px; bottom: 16px; width: 6px; border-radius: 3px; background: #c8964a; }
+  #carte.visible { clip-path: inset(0 0 0 0 round 10px); }
+  #nom { font-size: 52px; font-weight: 600; line-height: 1.15; white-space: nowrap; opacity: 0; transform: translateX(-14px); transition: opacity .45s ease .3s, transform .45s ease .3s; }
+  #role { font-size: 27px; font-weight: 600; letter-spacing: 3px; text-transform: uppercase; color: #e2b66e; margin-top: 6px; white-space: nowrap; opacity: 0; transform: translateX(-14px); transition: opacity .45s ease .45s, transform .45s ease .45s; }
+  #role:empty { display: none; }
+  #carte.visible #nom, #carte.visible #role { opacity: 1; transform: none; }
+</style>
+</head>
+<body>
+<div id="carte"><div id="nom"></div><div id="role"></div></div>
+<script src="obs-lien.js"></script>
+<script>
+  const carte = document.getElementById("carte");
+  const params = new URLSearchParams(location.search);
+  let minuteur = null;
+
+  function montrer(m) {
+    clearTimeout(minuteur);
+    const changer = () => {
+      document.getElementById("nom").textContent = m.nom || "";
+      document.getElementById("role").textContent = m.role || "";
+      carte.classList.add("visible");
+      if (m.duree > 0) minuteur = setTimeout(cacher, m.duree * 1000);
+    };
+    if (carte.classList.contains("visible")) { carte.classList.remove("visible"); setTimeout(changer, 750); }
+    else changer();
+  }
+  function cacher() { clearTimeout(minuteur); carte.classList.remove("visible"); }
+
+  if (params.has("demo")) {
+    setTimeout(() => montrer({ nom: params.get("nom") || "Pasteur Jean-Marc Dupont", role: params.get("role") || "Prédication", duree: 0 }), 200);
+  } else {
+    lienObs({
+      port: () => params.get("port") || localStorage.getItem("intervenant-port"),
+      motDePasse: () => params.get("mdp") || localStorage.getItem("intervenant-mdp"),
+      surMessage: (m) => (m.action === "afficher" ? montrer(m) : cacher()),
+    });
+  }
+</script>
+</body>
+</html>

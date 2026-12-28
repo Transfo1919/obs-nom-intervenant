@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Intervenant</title>
+<!-- Panneau de commande du bandeau « Nom de l'intervenant ».
+     Dans OBS : Docks > Docks de navigateur personnalisés, adresse file:///…/intervenant/commande.html -->
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px "Segoe UI", -apple-system, "Helvetica Neue", Arial, sans-serif; background: #1e1f22; color: #e8e8ea; padding: 10px; }
+  .etat { display: flex; align-items: center; gap: 7px; font-size: 12px; color: #a0a3aa; margin-bottom: 10px; }
+  .etat i { width: 9px; height: 9px; border-radius: 50%; background: #ff9f0a; flex: none; }
+  .etat.ok i { background: #30d158; } .etat.erreur i { background: #ff453a; }
+  .etat button { margin-left: auto; }
+  label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: #a0a3aa; margin: 10px 0 4px; }
+  input { width: 100%; font: inherit; font-size: 15px; padding: 8px 10px; border-radius: 8px; border: 1px solid #3a3c42; background: #2a2c31; color: #fff; outline: none; }
+  input:focus { border-color: #c8964a; }
+  .puces { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+  button { font: inherit; cursor: pointer; border: 0; border-radius: 8px; padding: 7px 11px; background: #33353b; color: #e8e8ea; }
+  button:hover { background: #3d4047; }
+  .puces button { padding: 4px 9px; font-size: 12px; border-radius: 12px; }
+  .duree { display: flex; gap: 4px; margin-top: 4px; }
+  .duree button { flex: 1; padding: 6px 0; font-size: 13px; }
+  .duree button.actif { background: #c8964a; color: #1b1406; font-weight: 600; }
+  .actions { display: flex; gap: 6px; margin-top: 12px; }
+  #bAfficher { flex: 1; padding: 11px; font-size: 16px; font-weight: 700; background: #1f6fe0; color: #fff; }
+  #bAfficher:hover { background: #2b7cf0; }
+  #bCacher { padding: 11px 14px; font-size: 15px; }
+  .liste { list-style: none; margin: 6px 0 0; padding: 0; }
+  .liste li { display: flex; align-items: center; gap: 6px; padding: 7px 8px; border-radius: 8px; background: #26282d; margin-bottom: 4px; cursor: pointer; }
+  .liste li:hover { background: #30333a; }
+  .liste li div { flex: 1; min-width: 0; }
+  .liste li b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .liste li small { color: #e2b66e; text-transform: uppercase; letter-spacing: .5px; font-size: 10.5px; }
+  .liste li button { padding: 2px 7px; background: transparent; color: #888; }
+  .liste li button:hover { color: #ff6961; background: #3a2a2a; }
+  .vide { color: #777; font-size: 12px; padding: 6px 2px; }
+  #bGarder { width: 100%; margin-top: 6px; font-size: 13px; color: #e2b66e; }
+  details { margin-top: 14px; color: #a0a3aa; font-size: 12px; }
+  details input { font-size: 13px; padding: 6px 8px; }
+  .aide { font-size: 12px; color: #8b8e96; line-height: 1.4; margin-top: 6px; }
+  #direct { font-size: 12px; color: #30d158; min-height: 16px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="etat" id="etat"><i></i><span id="etatTexte">Connexion à OBS…</span></div>
+
+<label for="nom">Nom</label>
+<input id="nom" placeholder="Pasteur Jean Dupont" autocomplete="off">
+<label for="role">Rôle</label>
+<input id="role" placeholder="Prédication" autocomplete="off">
+<div class="puces" id="puces"></div>
+
+<label>Durée</label>
+<div class="duree" id="duree">
+  <button data-s="8" class="actif">8 s</button><button data-s="15">15 s</button><button data-s="0">Jusqu'à Cacher</button>
+</div>
+
+<div class="actions"><button id="bAfficher">Afficher</button><button id="bCacher">Cacher</button></div>
+<div id="direct"></div>
+
+<label>Personnes enregistrées</label>
+<ul class="liste" id="liste"></ul>
+<button id="bGarder">＋ Garder ce nom dans la liste</button>
+<p class="aide">Un clic sur une personne l'affiche tout de suite.</p>
+
+<details>
+  <summary>Réglages</summary>
+  <label for="mdp">Mot de passe du WebSocket d'OBS</label>
+  <input id="mdp" type="password" autocomplete="off">
+  <label for="port">Port</label>
+  <input id="port" inputmode="numeric" placeholder="4455">
+  <p class="aide">OBS : Outils › Paramètres du serveur WebSocket › Activer. Le mot de passe est celui affiché par « Afficher les informations de connexion ». Il est gardé sur cet ordinateur et sert aussi au bandeau.</p>
+</details>
+
+<script src="obs-lien.js"></script>
+<script>
+  const $ = (s) => document.querySelector(s);
+  const ROLES = ["Prédication", "Louange", "Lecture de la Bible", "Prière", "Témoignage", "Annonces", "Accueil"];
+  const CLE = "intervenant-personnes";
+  let duree = 8;
+  const personnes = () => JSON.parse(localStorage.getItem(CLE) || "[]");
+  const echap = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  $("#puces").innerHTML = ROLES.map((r) => `<button>${r}</button>`).join("");
+  $("#puces").onclick = (e) => { if (e.target.tagName === "BUTTON") $("#role").value = e.target.textContent; };
+  $("#duree").onclick = (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    duree = +b.dataset.s;
+    document.querySelectorAll("#duree button").forEach((x) => x.classList.toggle("actif", x === b));
+  };
+
+  function dessinerListe() {
+    const l = personnes();
+    $("#liste").innerHTML = l.length ? l.map((p, i) => `<li data-i="${i}"><div><b>${echap(p.nom)}</b><small>${echap(p.role || "")}</small></div><button data-x="${i}" title="Retirer">✕</button></li>`).join("")
+      : `<li class="vide" style="cursor:default;background:none">Aucune personne enregistrée.</li>`;
+  }
+  $("#liste").onclick = (e) => {
+    const x = e.target.dataset.x;
+    if (x !== undefined) { const l = personnes(); l.splice(+x, 1); localStorage.setItem(CLE, JSON.stringify(l)); dessinerListe(); return; }
+    const li = e.target.closest("li[data-i]"); if (!li) return;
+    const p = personnes()[+li.dataset.i];
+    $("#nom").value = p.nom; $("#role").value = p.role || "";
+    afficher();
+  };
+  $("#bGarder").onclick = () => {
+    const nom = $("#nom").value.trim(); if (!nom) { $("#nom").focus(); return; }
+    const l = personnes().filter((p) => p.nom !== nom);
+    l.unshift({ nom, role: $("#role").value.trim() });
+    localStorage.setItem(CLE, JSON.stringify(l)); dessinerListe();
+  };
+
+  let finDirect = null;
+  function afficher() {
+    const nom = $("#nom").value.trim();
+    if (!nom) { $("#nom").focus(); return; }
+    if (!lien.envoyer({ action: "afficher", nom, role: $("#role").value.trim(), duree })) { $("#direct").style.color = "#ff453a"; $("#direct").textContent = "OBS n'est pas relié : rien n'a été envoyé."; return; }
+    $("#direct").style.color = "#30d158";
+    $("#direct").textContent = `● À l'écran : ${nom}` + (duree ? ` (${duree} s)` : "");
+    clearTimeout(finDirect);
+    if (duree) finDirect = setTimeout(() => ($("#direct").textContent = ""), duree * 1000 + 700);
+  }
+  $("#bAfficher").onclick = afficher;
+  $("#nom").onkeydown = $("#role").onkeydown = (e) => { if (e.key === "Enter") afficher(); };
+  $("#bCacher").onclick = () => { lien.envoyer({ action: "cacher" }); clearTimeout(finDirect); $("#direct").textContent = ""; };
+
+  $("#mdp").value = localStorage.getItem("intervenant-mdp") || "";
+  $("#port").value = localStorage.getItem("intervenant-port") || "";
+  $("#mdp").onchange = $("#port").onchange = () => {
+    localStorage.setItem("intervenant-mdp", $("#mdp").value);
+    localStorage.setItem("intervenant-port", $("#port").value.trim());
+    lien.reconnecter();
+  };
+
+  const TEXTES = { ok: "Relié à OBS", connexion: "Connexion à OBS…", coupe: "OBS injoignable : WebSocket activé ? (Outils › Paramètres du serveur WebSocket)", mdp: "Mot de passe refusé : voir Réglages en bas", erreur: "Erreur de connexion" };
+  const lien = lienObs({
+    port: () => localStorage.getItem("intervenant-port"),
+    motDePasse: () => localStorage.getItem("intervenant-mdp"),
+    surEtat: (e) => {
+      $("#etat").className = "etat" + (e === "ok" ? " ok" : e === "mdp" || e === "erreur" ? " erreur" : "");
+      $("#etatTexte").textContent = TEXTES[e] || e;
+      if (e === "mdp") document.querySelector("details").open = true;
+    },
+  });
+  dessinerListe();
+</script>
+</body>
+</html>
